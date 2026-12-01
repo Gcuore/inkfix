@@ -1,5 +1,7 @@
 # InkFix
 
+**[inkfix-eta.vercel.app](https://inkfix-eta.vercel.app)** — free, no sign-up.
+
 Print PDFs when the black ink cartridge is empty. InkFix rewrites black text and
 lines in blue, brown, teal, violet or any color you pick, then hands you back a
 PDF that is ready for the printer.
