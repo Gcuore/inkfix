@@ -51,8 +51,10 @@ npm start
 
 ## Deploy
 
-The app is a static Next.js page, so it deploys to Vercel as-is. Import the
-repository in Vercel (or run `vercel`) and every push to `main` ships.
+The app is a static Next.js page, so it deploys to Vercel as-is. The
+[GitHub repository](https://github.com/Gcuore/inkfix) is connected to the Vercel
+project, so every push to `main` ships. To recreate it: import the repository in
+Vercel, or run `vercel` in a checkout.
 
 ## Limits
 
