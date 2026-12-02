@@ -12,12 +12,24 @@ export type ConvertOptions = {
 export type ConvertResult = {
   blob: Blob;
   pages: number;
+  preview: string;
 };
 
-function canvasToJpeg(canvas: HTMLCanvasElement, quality: number): Promise<Blob> {
+const MAX_PAGES = 400;
+const numberFormat = new Intl.NumberFormat("it-IT", {
+  maximumFractionDigits: 1,
+});
+
+function canvasToJpeg(
+  canvas: HTMLCanvasElement,
+  quality: number,
+): Promise<Blob> {
   return new Promise((resolve, reject) => {
     canvas.toBlob(
-      (blob) => (blob ? resolve(blob) : reject(new Error("Could not encode a page image."))),
+      (blob) =>
+        blob
+          ? resolve(blob)
+          : reject(new Error("Impossibile codificare la pagina.")),
       "image/jpeg",
       quality,
     );
@@ -42,6 +54,12 @@ export async function convertPdf({
   const pdf = await loadingTask.promise;
 
   try {
+    if (pdf.numPages > MAX_PAGES) {
+      throw new Error(
+        `Questo PDF ha ${pdf.numPages} pagine. Il limite è ${MAX_PAGES}.`,
+      );
+    }
+
     const ink = hexToRgb(inkHex);
     const out = await PDFDocument.create();
     out.setProducer("InkFix");
@@ -49,6 +67,7 @@ export async function convertPdf({
 
     const total = pdf.numPages;
     const quality = 0.92;
+    let preview = "";
 
     for (let pageNumber = 1; pageNumber <= total; pageNumber++) {
       const page = await pdf.getPage(pageNumber);
@@ -60,7 +79,7 @@ export async function convertPdf({
       canvas.height = Math.max(1, Math.ceil(viewport.height));
 
       const context = canvas.getContext("2d", { willReadFrequently: true });
-      if (!context) throw new Error("This browser could not create a 2D canvas.");
+      if (!context) throw new Error("Impossibile creare il canvas.");
 
       await page.render({ canvas, viewport }).promise;
 
@@ -68,11 +87,30 @@ export async function convertPdf({
       recolorPixels(image.data, ink, mode, coverage);
       context.putImageData(image, 0, 0);
 
+      if (!preview) {
+        const thumb = document.createElement("canvas");
+        const ratio = Math.min(1, 720 / canvas.width);
+        thumb.width = Math.max(1, Math.round(canvas.width * ratio));
+        thumb.height = Math.max(1, Math.round(canvas.height * ratio));
+        const thumbContext = thumb.getContext("2d");
+        if (thumbContext) {
+          thumbContext.drawImage(canvas, 0, 0, thumb.width, thumb.height);
+          preview = thumb.toDataURL("image/jpeg", 0.8);
+        }
+      }
+
       const jpeg = await canvasToJpeg(canvas, quality);
-      const embedded = await out.embedJpg(new Uint8Array(await jpeg.arrayBuffer()));
+      const embedded = await out.embedJpg(
+        new Uint8Array(await jpeg.arrayBuffer()),
+      );
 
       const sheet = out.addPage([base.width, base.height]);
-      sheet.drawImage(embedded, { x: 0, y: 0, width: base.width, height: base.height });
+      sheet.drawImage(embedded, {
+        x: 0,
+        y: 0,
+        width: base.width,
+        height: base.height,
+      });
 
       page.cleanup();
       canvas.width = 0;
@@ -82,8 +120,11 @@ export async function convertPdf({
 
     const bytes = await out.save();
     return {
-      blob: new Blob([bytes as unknown as BlobPart], { type: "application/pdf" }),
+      blob: new Blob([bytes as unknown as BlobPart], {
+        type: "application/pdf",
+      }),
       pages: total,
+      preview,
     };
   } finally {
     await loadingTask.destroy();
@@ -92,21 +133,21 @@ export async function convertPdf({
 
 export function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  if (bytes < 1024 * 1024) return `${numberFormat.format(bytes / 1024)} KB`;
+  return `${numberFormat.format(bytes / 1024 / 1024)} MB`;
 }
 
 export function friendlyError(error: unknown): string {
   const name = error instanceof Error ? error.name : "";
   const message = error instanceof Error ? error.message : String(error);
   if (name === "PasswordException") {
-    return "This PDF is password protected. Remove the password, then try again.";
+    return "Questo PDF è protetto da password. Rimuovila e riprova.";
   }
   if (/InvalidPDF|Invalid PDF|structure/i.test(message)) {
-    return "That file does not look like a readable PDF.";
+    return "Il file non sembra un PDF leggibile.";
   }
   if (/memory|allocation/i.test(message)) {
-    return "The browser ran out of memory. Try a lower resolution or fewer pages.";
+    return "Memoria insufficiente. Prova con un PDF più leggero.";
   }
-  return message || "Something went wrong while converting this PDF.";
+  return message || "Conversione non riuscita. Riprova.";
 }

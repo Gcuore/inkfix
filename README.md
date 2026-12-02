@@ -4,7 +4,7 @@
 
 Print PDFs when the black ink cartridge is empty. InkFix rewrites black text and
 lines in blue, brown, teal, violet or any color you pick, then hands you back a
-PDF that is ready for the printer.
+PDF that is ready for the printer. The interface is in Italian.
 
 Everything happens in the browser. The PDF is never uploaded anywhere, there is
 no account and no server work.
@@ -17,14 +17,11 @@ readable again.
 
 ## How it works
 
-1. **pdf.js** renders every page to a canvas at 150, 200 or 300 DPI.
-2. Each pixel is remapped in place:
-   - *Black only* (default) keeps photos and colored elements and replaces
-     neutral dark pixels (text, lines, scans) with the chosen ink.
-   - *Everything* maps the whole page onto a single ink ramp for a true
-     single-color print.
-   Paper tones lighter than the white point are left alone, so scanned grey
-   backgrounds do not soak up ink.
+1. **pdf.js** renders every page to a canvas at 300 DPI.
+2. Each pixel is remapped in place: photos and colored elements stay as they
+   are, neutral dark pixels (text, lines, scans) take the chosen ink. Paper tones
+   lighter than the white point are left alone, so scanned grey backgrounds do
+   not soak up ink.
 3. **pdf-lib** packs the recolored pages back into a PDF at the original page
    size and orientation.
 
@@ -63,6 +60,8 @@ Vercel, or run `vercel` in a checkout.
 - PDFs up to 50 MB and 400 pages.
 - Password-protected PDFs must be unlocked first.
 - Print at **100% / Actual size**, not "Fit to page", to keep the margins.
+- Tested in Chromium and WebKit (Safari engine). On iOS the share sheet saves the
+  PDF to Files or sends it straight to a printer.
 
 ## Stack
 

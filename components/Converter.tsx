@@ -5,23 +5,24 @@ import { convertPdf, formatBytes, friendlyError } from "@/lib/convert";
 import { hexToRgb } from "@/lib/recolor";
 
 const INKS = [
-  { name: "Blue", hex: "#1d4ed8" },
-  { name: "Navy", hex: "#1e3a8a" },
-  { name: "Brown", hex: "#7c4a21" },
-  { name: "Teal", hex: "#0f766e" },
-  { name: "Violet", hex: "#6d28d9" },
+  { name: "Blu", hex: "#1d4ed8" },
+  { name: "Blu notte", hex: "#1e3a8a" },
+  { name: "Marrone", hex: "#7c4a21" },
+  { name: "Verde acqua", hex: "#0f766e" },
+  { name: "Viola", hex: "#6d28d9" },
 ];
 
 const MAX_BYTES = 50 * 1024 * 1024;
-const MAX_PAGES = 400;
+const DPI = 300;
 
 type Result = {
   url: string;
+  blob: Blob;
   name: string;
   size: number;
   pages: number;
   inkHex: string;
-  inkLabel: string;
+  preview: string;
 };
 
 function readableOn(hex: string): string {
@@ -29,7 +30,7 @@ function readableOn(hex: string): string {
   return 0.299 * r + 0.587 * g + 0.114 * b > 150 ? "#17181a" : "#ffffff";
 }
 
-function CheckIcon() {
+function TickIcon() {
   return (
     <svg viewBox="0 0 16 16" aria-hidden="true">
       <path
@@ -44,25 +45,70 @@ function CheckIcon() {
   );
 }
 
+function PdfIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
+      <path d="M14 3v5h5" />
+    </svg>
+  );
+}
+
+function ShareIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M12 3v12" />
+      <path d="M8 7l4-4 4 4" />
+      <path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7" />
+    </svg>
+  );
+}
+
 export default function Converter() {
   const [file, setFile] = useState<File | null>(null);
   const [ink, setInk] = useState(INKS[0].hex);
-  const [mode, setMode] = useState<"ink" | "mono">("ink");
-  const [coverage, setCoverage] = useState(100);
-  const [dpi, setDpi] = useState(300);
   const [dragging, setDragging] = useState(false);
   const [working, setWorking] = useState(false);
   const [progress, setProgress] = useState({ done: 0, total: 0 });
   const [result, setResult] = useState<Result | null>(null);
   const [error, setError] = useState("");
+  const [canShare, setCanShare] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const downloadRef = useRef<HTMLAnchorElement>(null);
   const resultUrl = useRef<string | null>(null);
 
   useEffect(() => {
+    const probe = new File([new Uint8Array(1)], "prova.pdf", {
+      type: "application/pdf",
+    });
+    setCanShare(
+      typeof navigator.canShare === "function" &&
+        navigator.canShare({ files: [probe] }),
+    );
     return () => {
       if (resultUrl.current) URL.revokeObjectURL(resultUrl.current);
     };
   }, []);
+
+  useEffect(() => {
+    if (result) downloadRef.current?.focus({ preventScroll: true });
+  }, [result]);
 
   const chooseFile = useCallback((next: File | undefined) => {
     if (!next) return;
@@ -72,15 +118,17 @@ export default function Converter() {
     setError("");
     setProgress({ done: 0, total: 0 });
 
-    const isPdf = next.type === "application/pdf" || next.name.toLowerCase().endsWith(".pdf");
+    const isPdf =
+      next.type === "application/pdf" ||
+      next.name.toLowerCase().endsWith(".pdf");
     if (!isPdf) {
       setFile(null);
-      setError("That is not a PDF. Pick a file that ends in .pdf.");
+      setError("Scegli un file PDF.");
       return;
     }
     if (next.size > MAX_BYTES) {
       setFile(null);
-      setError(`That PDF is ${formatBytes(next.size)}. The limit is ${formatBytes(MAX_BYTES)}.`);
+      setError(`Il file pesa ${formatBytes(next.size)}. Il limite è 50 MB.`);
       return;
     }
     setFile(next);
@@ -100,32 +148,29 @@ export default function Converter() {
       const output = await convertPdf({
         file,
         inkHex: ink,
-        mode,
-        coverage: coverage / 100,
-        dpi,
+        mode: "ink",
+        coverage: 1,
+        dpi: DPI,
         onProgress: (done, total) => setProgress({ done, total }),
       });
-
-      if (output.pages > MAX_PAGES) {
-        throw new Error(`That PDF has ${output.pages} pages. The limit is ${MAX_PAGES}.`);
-      }
 
       const url = URL.createObjectURL(output.blob);
       resultUrl.current = url;
       setResult({
         url,
-        name: file.name.replace(/\.pdf$/i, "") + "-ink.pdf",
+        blob: output.blob,
+        name: file.name.replace(/\.pdf$/i, "") + "-colore.pdf",
         size: output.blob.size,
         pages: output.pages,
         inkHex: ink,
-        inkLabel: INKS.find((option) => option.hex === ink)?.name ?? "Custom",
+        preview: output.preview,
       });
     } catch (caught) {
       setError(friendlyError(caught));
     } finally {
       setWorking(false);
     }
-  }, [coverage, dpi, file, ink, mode, working]);
+  }, [file, ink, working]);
 
   const reset = useCallback(() => {
     if (resultUrl.current) URL.revokeObjectURL(resultUrl.current);
@@ -137,259 +182,277 @@ export default function Converter() {
     if (inputRef.current) inputRef.current.value = "";
   }, []);
 
-  const adjust = useCallback(() => {
-    if (resultUrl.current) URL.revokeObjectURL(resultUrl.current);
-    resultUrl.current = null;
-    setResult(null);
-    setError("");
-  }, []);
+  const share = useCallback(async () => {
+    if (!result) return;
+    const shared = new File([result.blob], result.name, {
+      type: "application/pdf",
+    });
+    try {
+      await navigator.share({ files: [shared] });
+    } catch {
+      // The share sheet was dismissed; nothing to recover.
+    }
+  }, [result]);
 
   const isCustom = !INKS.some((option) => option.hex === ink);
-  const percent = progress.total > 0 ? Math.round((progress.done / progress.total) * 100) : 0;
+  const percent =
+    progress.total > 0 ? Math.round((progress.done / progress.total) * 100) : 0;
+  const stageKey = result ? "result" : file ? "file" : "empty";
+  const busy = working;
+  const status = working
+    ? progress.total > 0
+      ? `Conversione, pagina ${progress.done} di ${progress.total}`
+      : "Conversione in corso"
+    : result
+      ? `PDF pronto, ${result.pages} ${result.pages === 1 ? "pagina" : "pagine"}`
+      : "";
 
   return (
-    <div className="tool" style={{ "--chosen-ink": ink } as React.CSSProperties}>
-      {!file && !result ? (
-        <label
-          className={`dropzone${dragging ? " is-dragging" : ""}`}
-          onDragOver={(event) => {
-            event.preventDefault();
-            setDragging(true);
-          }}
-          onDragLeave={() => setDragging(false)}
-          onDrop={(event) => {
-            event.preventDefault();
-            setDragging(false);
-            chooseFile(event.dataTransfer.files?.[0]);
-          }}
-        >
-          <input
-            ref={inputRef}
-            type="file"
-            accept="application/pdf,.pdf"
-            onChange={(event) => chooseFile(event.target.files?.[0])}
-          />
-          <svg className="drop-icon" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5" />
-            <path d="M4 15v3.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V15" />
-          </svg>
-          <span className="drop-title">Drop a PDF here</span>
-          <span className="drop-sub">or click to choose · up to 50 MB</span>
-        </label>
-      ) : null}
+    <div
+      className="app"
+      style={{ "--chosen-ink": ink } as React.CSSProperties}
+      onDragOver={(event) => event.preventDefault()}
+      onDrop={(event) => event.preventDefault()}
+    >
+      <header className="nav">
+        <h1 className="nav-title">
+          InkFix
+          <span className="nav-dot" aria-hidden="true" />
+        </h1>
+        {result ? (
+          <button
+            type="button"
+            className="nav-action"
+            onClick={reset}
+            disabled={busy}
+          >
+            Rifai
+          </button>
+        ) : file ? (
+          <button
+            type="button"
+            className="nav-action"
+            onClick={reset}
+            disabled={busy}
+          >
+            Cambia
+          </button>
+        ) : null}
+      </header>
 
-      {file && !result ? (
-        <form
-          className="workflow"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void run();
-          }}
-        >
-          <div className="file-row">
-            <span className="file-name" title={file.name}>
-              {file.name}
-            </span>
-            <span className="file-size">{formatBytes(file.size)}</span>
-            <button type="button" className="text-button" onClick={reset} disabled={working}>
-              Change
-            </button>
-          </div>
-
-          <div className="field">
-            <span className="field-label" id="ink-label">
-              Ink color
-            </span>
-            <div className="swatches" role="group" aria-labelledby="ink-label">
-              {INKS.map((option) => {
-                const active = ink === option.hex;
-                return (
-                  <button
-                    key={option.hex}
-                    type="button"
-                    className={`swatch${active ? " is-active" : ""}`}
-                    style={{ background: option.hex }}
-                    onClick={() => setInk(option.hex)}
-                    aria-label={option.name}
-                    aria-pressed={active}
-                    title={option.name}
-                    disabled={working}
-                  >
-                    {active ? (
-                      <span style={{ color: readableOn(option.hex) }}>
-                        <CheckIcon />
-                      </span>
-                    ) : null}
-                  </button>
-                );
-              })}
-              <label
-                className={`swatch swatch-custom${isCustom ? " is-active" : ""}`}
-                style={isCustom ? { background: ink, borderColor: "transparent" } : undefined}
-                title="Custom color"
-              >
-                <input
-                  type="color"
-                  value={ink}
-                  onChange={(event) => setInk(event.target.value)}
-                  disabled={working}
-                  aria-label="Custom ink color"
-                />
-                {isCustom ? (
-                  <span style={{ color: readableOn(ink) }}>
-                    <CheckIcon />
-                  </span>
-                ) : (
-                  <span aria-hidden="true">+</span>
-                )}
-              </label>
-            </div>
-            <p className="sample" aria-hidden="true">
-              Aa — The quick brown fox.
-            </p>
-          </div>
-
-          <div className="field">
-            <span className="field-label" id="mode-label">
-              Recolor
-            </span>
-            <div className="segmented" role="group" aria-labelledby="mode-label">
-              <button
-                type="button"
-                className={mode === "ink" ? "is-active" : ""}
-                onClick={() => setMode("ink")}
-                aria-pressed={mode === "ink"}
-                disabled={working}
-              >
-                Black only
-              </button>
-              <button
-                type="button"
-                className={mode === "mono" ? "is-active" : ""}
-                onClick={() => setMode("mono")}
-                aria-pressed={mode === "mono"}
-                disabled={working}
-              >
-                Single color
-              </button>
-            </div>
-            <p className="hint">
-              {mode === "ink"
-                ? "Keeps photos and colors. Swaps black text and lines for your ink."
-                : "Prints the whole page in shades of one ink."}
-            </p>
-          </div>
-
-          <details className="advanced">
-            <summary>
-              <span>Advanced</span>
-              <svg viewBox="0 0 16 16" aria-hidden="true">
-                <path
-                  d="M4 6.5l4 4 4-4"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.6"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
-            </summary>
-            <div className="advanced-body">
-              <div className="field">
-                <label className="field-label" htmlFor="coverage">
-                  Ink strength <span className="value">{coverage}%</span>
-                </label>
-                <input
-                  id="coverage"
-                  type="range"
-                  min={60}
-                  max={150}
-                  step={5}
-                  value={coverage}
-                  onChange={(event) => setCoverage(Number(event.target.value))}
-                  disabled={working}
-                />
-                <p className="hint">Raise it if light text fades, lower it to save ink.</p>
-              </div>
-              <div className="field">
-                <label className="field-label" htmlFor="dpi">
-                  Resolution
-                </label>
-                <select
-                  id="dpi"
-                  value={dpi}
-                  onChange={(event) => setDpi(Number(event.target.value))}
-                  disabled={working}
+      <main className="main">
+        <div className="stage">
+          <div className="stage-inner" key={stageKey}>
+            <div className="preview-wrap">
+              {!file && !result ? (
+                <label
+                  className={`sheet sheet-empty${dragging ? " is-dragging" : ""}`}
+                  htmlFor="pdf-input"
+                  onDragEnter={() => setDragging(true)}
+                  onDragOver={(event) => {
+                    event.preventDefault();
+                    setDragging(true);
+                  }}
+                  onDragLeave={(event) => {
+                    if (
+                      !event.currentTarget.contains(
+                        event.relatedTarget as Node | null,
+                      )
+                    )
+                      setDragging(false);
+                  }}
+                  onDrop={(event) => {
+                    event.preventDefault();
+                    setDragging(false);
+                    chooseFile(event.dataTransfer.files?.[0]);
+                  }}
                 >
-                  <option value={150}>150 DPI · draft</option>
-                  <option value={200}>200 DPI · balanced</option>
-                  <option value={300}>300 DPI · sharpest</option>
-                </select>
-                <p className="hint">300 DPI is best for small text.</p>
-              </div>
-            </div>
-          </details>
-
-          <div className="action">
-            <button type="submit" className="primary" disabled={working}>
-              {working
-                ? progress.total > 0
-                  ? `Converting ${progress.done} of ${progress.total}…`
-                  : "Converting…"
-                : "Convert PDF"}
-            </button>
-            {working ? (
-              <div className="progress" role="status" aria-live="polite">
-                <div className="bar">
-                  <span style={{ width: `${percent}%` }} />
+                  <span className="sheet-copy">
+                    <span className="sheet-title">Stampa senza nero.</span>
+                    <span className="sheet-text">
+                      Il nero diventa il colore che hai ancora in cartuccia.
+                    </span>
+                  </span>
+                  <span className="sheet-hint">
+                    <PdfIcon />
+                    Tocca o trascina un PDF
+                  </span>
+                </label>
+              ) : result ? (
+                <div className="sheet sheet-result">
+                  <img
+                    src={result.preview}
+                    alt="Anteprima della prima pagina convertita"
+                  />
                 </div>
-                <span className="percent">{percent}%</span>
-              </div>
-            ) : null}
-          </div>
-        </form>
-      ) : null}
+              ) : (
+                <div className="sheet sheet-preview" aria-hidden="true">
+                  <p className="preview-title">Ciao, questa è una prova.</p>
+                  <p className="preview-body">
+                    Il testo nero verrà stampato con il colore che scegli.
+                  </p>
+                  <p className="preview-caption">Aa Bb Cc 123</p>
+                </div>
+              )}
 
-      {error ? (
-        <p className="error" role="alert">
-          {error}
-        </p>
-      ) : null}
+              {file && !result ? (
+                <p className="meta">
+                  <span className="meta-name" title={file.name}>
+                    {file.name}
+                  </span>
+                  <span>{formatBytes(file.size)}</span>
+                </p>
+              ) : result ? (
+                <p className="meta">
+                  <span
+                    className="meta-dot"
+                    style={{ background: result.inkHex }}
+                    aria-hidden="true"
+                  />
+                  <span>
+                    {result.pages} {result.pages === 1 ? "pagina" : "pagine"},{" "}
+                    {formatBytes(result.size)}
+                  </span>
+                </p>
+              ) : null}
 
-      {result ? (
-        <div className="done">
-          <div className="done-head">
-            <span className="done-badge" aria-hidden="true">
-              <CheckIcon />
-            </span>
-            <div>
-              <h2>Ready to print</h2>
-              <p className="done-meta">
-                <span className="done-swatch" style={{ background: result.inkHex }} aria-hidden="true" />
-                {result.pages} {result.pages === 1 ? "page" : "pages"} · {formatBytes(result.size)} ·{" "}
-                {result.inkLabel}
-              </p>
+              {error ? (
+                <p className="error" role="alert">
+                  {error}
+                </p>
+              ) : null}
             </div>
           </div>
-
-          <a className="primary" href={result.url} download={result.name}>
-            Download PDF
-          </a>
-
-          <div className="done-links">
-            <button type="button" className="text-button" onClick={adjust}>
-              Change color
-            </button>
-            <button type="button" className="text-button" onClick={reset}>
-              Start over
-            </button>
-          </div>
-
-          <p className="hint">
-            Print at 100% scale (“Actual size”), not “Fit to page”.
-          </p>
         </div>
-      ) : null}
+
+        <div className="dock">
+          {working ? (
+            <div className="dock-progress" aria-hidden="true">
+              <span style={{ width: `${percent}%` }} />
+            </div>
+          ) : null}
+
+          {!file && !result ? (
+            <button
+              type="button"
+              className="btn"
+              onClick={() => inputRef.current?.click()}
+            >
+              Scegli un PDF
+            </button>
+          ) : null}
+
+          {file && !result ? (
+            <>
+              <div className="ink-picker">
+                <span className="dock-label" id="ink-label">
+                  Inchiostro
+                </span>
+                <div
+                  className="swatches"
+                  role="group"
+                  aria-labelledby="ink-label"
+                >
+                  {INKS.map((option) => {
+                    const active = ink === option.hex;
+                    return (
+                      <button
+                        key={option.hex}
+                        type="button"
+                        className={`swatch${active ? " is-selected" : ""}`}
+                        style={{ background: option.hex }}
+                        onClick={() => setInk(option.hex)}
+                        aria-label={option.name}
+                        aria-pressed={active}
+                        disabled={busy}
+                      >
+                        {active ? (
+                          <span style={{ color: readableOn(option.hex) }}>
+                            <TickIcon />
+                          </span>
+                        ) : null}
+                      </button>
+                    );
+                  })}
+                  <label
+                    className={`swatch swatch-custom${isCustom ? " is-selected" : ""}`}
+                    style={
+                      isCustom
+                        ? { background: ink, borderColor: "transparent" }
+                        : undefined
+                    }
+                    title="Altro colore"
+                  >
+                    <input
+                      type="color"
+                      value={ink}
+                      onChange={(event) => setInk(event.target.value)}
+                      disabled={busy}
+                      aria-label="Scegli un altro colore"
+                    />
+                    {isCustom ? (
+                      <span style={{ color: readableOn(ink) }}>
+                        <TickIcon />
+                      </span>
+                    ) : (
+                      <span aria-hidden="true">+</span>
+                    )}
+                  </label>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                className="btn"
+                onClick={run}
+                disabled={busy}
+              >
+                {working
+                  ? progress.total > 0
+                    ? `Conversione ${progress.done} di ${progress.total}`
+                    : "Conversione…"
+                  : "Converti"}
+              </button>
+            </>
+          ) : null}
+
+          {result ? (
+            <div className="result-actions">
+              <a
+                ref={downloadRef}
+                className="btn"
+                href={result.url}
+                download={result.name}
+              >
+                Scarica PDF
+              </a>
+              {canShare ? (
+                <button
+                  type="button"
+                  className="btn btn-icon"
+                  onClick={share}
+                  aria-label="Condividi PDF"
+                >
+                  <ShareIcon />
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+
+        <input
+          ref={inputRef}
+          id="pdf-input"
+          className="file-input"
+          type="file"
+          accept="application/pdf,.pdf"
+          aria-label="Scegli un PDF"
+          onChange={(event) => chooseFile(event.target.files?.[0])}
+        />
+        <p className="sr-only" role="status">
+          {status}
+        </p>
+      </main>
     </div>
   );
 }

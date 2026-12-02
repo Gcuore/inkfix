@@ -1,16 +1,32 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "InkFix — print PDFs without black ink",
+  title: "InkFix — Stampa senza nero",
   description:
-    "Turn black text in any PDF into blue, brown, teal or any color you choose. Free, private and entirely in your browser.",
+    "Il nero del PDF diventa il colore che hai in cartuccia. Gratis, nel browser, senza caricare nulla.",
+  applicationName: "InkFix",
+  appleWebApp: { capable: true, title: "InkFix", statusBarStyle: "default" },
   icons: { icon: "/icon.svg" },
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#f2f2f7" },
+    { media: "(prefers-color-scheme: dark)", color: "#000000" },
+  ],
+};
+
+export default function RootLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
   return (
-    <html lang="en">
+    <html lang="it">
       <body>{children}</body>
     </html>
   );
