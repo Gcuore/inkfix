@@ -103,8 +103,8 @@ select {
 
 .nav-title {
   display: inline-flex;
-  align-items: baseline;
-  gap: 3px;
+  align-items: center;
+  gap: 8px;
   margin: 0;
   color: var(--fg);
   font-size: 17px;
@@ -114,12 +114,12 @@ select {
   touch-action: manipulation;
 }
 
-.nav-dot {
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: var(--chosen-ink);
-  transition: background-color 0.16s ease;
+.brand-mark {
+  display: block;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
 }
 
 .nav-tools {
@@ -359,13 +359,19 @@ select {
 }
 
 .ink-buttons {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
 
 .ink-buttons .lg-button {
+  width: 100%;
   white-space: nowrap;
+}
+
+.ink-button.is-selected {
+  outline: 2px solid rgba(255, 255, 255, 0.9);
+  outline-offset: 1px;
 }
 
 .toggle {

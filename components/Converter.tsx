@@ -128,7 +128,7 @@ export default function Converter() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [effects, setEffects] = useState<Effects>("auto");
   const [motion, setMotion] = useState(true);
-  const [glassLevel, setGlassLevel] = useState(40);
+  const [glassLevel, setGlassLevel] = useState(60);
   const [capable, setCapable] = useState(true);
 
   const inputRef = useRef<HTMLInputElement>(null);
@@ -141,7 +141,7 @@ export default function Converter() {
   const inks = t.inks;
   const isCustom = !inks.some((option) => option.hex === ink);
   const lightUI = effects === "light" || (effects === "auto" && !capable);
-  const refractionOn = effects === "glass" && capable;
+  const refractionOn = capable && effects !== "light";
   const motionOn = motion;
 
   useEffect(() => {
@@ -209,6 +209,15 @@ export default function Converter() {
     document.documentElement.lang = lang;
     document.title = t.documentTitle;
   }, [lang, t.documentTitle]);
+
+  useEffect(() => {
+    if (
+      process.env.NODE_ENV !== "production" ||
+      !("serviceWorker" in navigator)
+    )
+      return;
+    navigator.serviceWorker.register("/sw.js").catch(() => undefined);
+  }, []);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -471,8 +480,14 @@ export default function Converter() {
             onPointerCancel={cancelHold}
             onContextMenu={(event) => event.preventDefault()}
           >
+            <img
+              className="brand-mark"
+              src="/icon.svg"
+              alt=""
+              width={24}
+              height={24}
+            />
             InkFix
-            <span className="nav-dot" aria-hidden="true" />
           </h1>
           <div className="nav-tools">
             <SegmentedControl
@@ -680,13 +695,26 @@ export default function Converter() {
                         <Button
                           key={option.hex}
                           size="md"
-                          variant={active ? "filled" : "glass"}
-                          tint={option.hex}
+                          variant="glass"
+                          className={
+                            "ink-button" + (active ? " is-selected" : "")
+                          }
                           onClick={() => setInk(option.hex)}
                           aria-pressed={active}
+                          style={{
+                            width: "100%",
+                            justifyContent: "flex-start",
+                          }}
                           icon={
                             <svg viewBox="0 0 16 16" aria-hidden="true">
-                              <circle cx="8" cy="8" r="6" fill={option.hex} />
+                              <circle
+                                cx="8"
+                                cy="8"
+                                r="5.6"
+                                fill={option.hex}
+                                stroke="rgba(255,255,255,.45)"
+                                strokeWidth="1"
+                              />
                             </svg>
                           }
                         >
@@ -696,16 +724,21 @@ export default function Converter() {
                     })}
                     <Button
                       size="md"
-                      variant={isCustom ? "filled" : "glass"}
-                      tint={isCustom ? ink : undefined}
+                      variant="glass"
+                      className={
+                        "ink-button" + (isCustom ? " is-selected" : "")
+                      }
                       onClick={() => colorInputRef.current?.click()}
+                      style={{ width: "100%", justifyContent: "flex-start" }}
                       icon={
                         <svg viewBox="0 0 16 16" aria-hidden="true">
                           <circle
                             cx="8"
                             cy="8"
-                            r="6"
+                            r="5.6"
                             fill={isCustom ? ink : "#9ca3af"}
+                            stroke="rgba(255,255,255,.45)"
+                            strokeWidth="1"
                           />
                         </svg>
                       }

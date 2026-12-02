@@ -7,18 +7,20 @@ export const metadata: Metadata = {
   description:
     "Il nero del PDF diventa il colore che hai in cartuccia. Gratis, nel browser, senza caricare nulla.",
   applicationName: "InkFix",
-  appleWebApp: { capable: true, title: "InkFix", statusBarStyle: "default" },
-  icons: { icon: "/icon.svg" },
+  manifest: "/manifest.webmanifest",
+  appleWebApp: {
+    capable: true,
+    title: "InkFix",
+    statusBarStyle: "black-translucent",
+  },
+  icons: { icon: "/icon.svg", apple: "/apple-icon.png" },
 };
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f2f2f7" },
-    { media: "(prefers-color-scheme: dark)", color: "#000000" },
-  ],
+  themeColor: "#07080d",
 };
 
 export default function RootLayout({
