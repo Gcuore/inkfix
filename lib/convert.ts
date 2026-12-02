@@ -16,6 +16,9 @@ export type ConvertResult = {
 };
 
 const MAX_PAGES = 400;
+// iOS Safari caps a canvas at 4096 x 4096 pixels; scale big sheets down instead
+// of returning a blank page.
+const MAX_CANVAS_PIXELS = 16_000_000;
 const numberFormat = new Intl.NumberFormat("it-IT", {
   maximumFractionDigits: 1,
 });
@@ -72,7 +75,8 @@ export async function convertPdf({
     for (let pageNumber = 1; pageNumber <= total; pageNumber++) {
       const page = await pdf.getPage(pageNumber);
       const base = page.getViewport({ scale: 1 });
-      const viewport = page.getViewport({ scale: dpi / 72 });
+      const maxScale = Math.sqrt(MAX_CANVAS_PIXELS / Math.max(1, base.width * base.height));
+      const viewport = page.getViewport({ scale: Math.min(dpi / 72, maxScale) });
 
       const canvas = document.createElement("canvas");
       canvas.width = Math.max(1, Math.ceil(viewport.width));

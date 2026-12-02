@@ -62,6 +62,8 @@ Vercel, or run `vercel` in a checkout.
 - Print at **100% / Actual size**, not "Fit to page", to keep the margins.
 - Tested in Chromium and WebKit (Safari engine). On iOS the share sheet saves the
   PDF to Files or sends it straight to a printer.
+- Very large sheets render at a slightly lower resolution to stay inside the
+  browser canvas limit (4096 x 4096 on iOS).
 
 ## Stack
 
