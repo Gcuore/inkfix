@@ -1,6 +1,19 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  Button,
+  Glass,
+  Modal,
+  ModalBody,
+  Progress,
+  SegmentedControl,
+  Sheet,
+  Slider,
+  Spinner,
+  Switch,
+} from "glisse";
+import Backdrop from "@/components/Backdrop";
 import { convertPdf, formatBytes, friendlyError } from "@/lib/convert";
 import { copy, type Lang } from "@/lib/i18n";
 import {
@@ -11,9 +24,9 @@ import {
 import { hexToRgb } from "@/lib/recolor";
 
 type Mode = "ink" | "mono";
+type Effects = "auto" | "glass" | "light";
 
 type Result = {
-  url: string;
   blob: Blob;
   name: string;
   size: number;
@@ -115,56 +128,6 @@ function ShareIcon() {
   );
 }
 
-function CloseIcon() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.9"
-      strokeLinecap="round"
-      aria-hidden="true"
-    >
-      <path d="M6 6l12 12M18 6L6 18" />
-    </svg>
-  );
-}
-
-function LangSwitch({
-  value,
-  onChange,
-  label,
-}: {
-  value: Lang;
-  onChange: (lang: Lang) => void;
-  label: string;
-}) {
-  return (
-    <div className="lang" role="group" aria-label={label}>
-      <span
-        className={"lang-thumb" + (value === "en" ? " is-en" : "")}
-        aria-hidden="true"
-      />
-      <button
-        type="button"
-        className={value === "it" ? "is-active" : ""}
-        onClick={() => onChange("it")}
-        aria-pressed={value === "it"}
-      >
-        IT
-      </button>
-      <button
-        type="button"
-        className={value === "en" ? "is-active" : ""}
-        onClick={() => onChange("en")}
-        aria-pressed={value === "en"}
-      >
-        EN
-      </button>
-    </div>
-  );
-}
-
 export default function Converter() {
   const [lang, setLang] = useState<Lang>("it");
   const t = copy[lang];
@@ -184,35 +147,99 @@ export default function Converter() {
   const [previewLoading, setPreviewLoading] = useState(false);
   const [previewSource, setPreviewSource] = useState<PagePreview | null>(null);
   const [previewUrl, setPreviewUrl] = useState("");
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [effects, setEffects] = useState<Effects>("auto");
+  const [motion, setMotion] = useState(true);
+  const [glassLevel, setGlassLevel] = useState(70);
+  const [capable, setCapable] = useState(true);
 
   const inputRef = useRef<HTMLInputElement>(null);
-  const downloadRef = useRef<HTMLAnchorElement>(null);
-  const helpRef = useRef<HTMLButtonElement>(null);
-  const previewActionRef = useRef<HTMLButtonElement>(null);
-  const tutorialPrimaryRef = useRef<HTMLButtonElement>(null);
-  const previewCloseRef = useRef<HTMLButtonElement>(null);
   const resultUrl = useRef<string | null>(null);
   const pageUrls = useRef<string[]>([]);
   const previewRequest = useRef(0);
+  const holdTimer = useRef<number | null>(null);
 
   const inks = t.inks;
   const isCustom = !inks.some((option) => option.hex === ink);
+  const glassOn = effects === "glass" || (effects === "auto" && capable);
+  const motionOn = motion;
 
   useEffect(() => {
     try {
-      const stored = window.localStorage.getItem("inkfix-lang");
-      if (stored === "it" || stored === "en") setLang(stored);
+      const storedLang = window.localStorage.getItem("inkfix-lang");
+      if (storedLang === "it" || storedLang === "en") setLang(storedLang);
       if (window.localStorage.getItem("inkfix-tutorial") !== "1")
         setTutorialOpen(true);
+      const stored = window.localStorage.getItem("inkfix-prefs");
+      if (stored) {
+        const prefs = JSON.parse(stored) as {
+          effects?: Effects;
+          motion?: boolean;
+          glassLevel?: number;
+        };
+        if (
+          prefs.effects === "auto" ||
+          prefs.effects === "glass" ||
+          prefs.effects === "light"
+        )
+          setEffects(prefs.effects);
+        if (typeof prefs.motion === "boolean") setMotion(prefs.motion);
+        if (typeof prefs.glassLevel === "number")
+          setGlassLevel(prefs.glassLevel);
+      }
     } catch {
-      // Storage can be unavailable in private browsing; defaults are fine.
+      // Private browsing can block storage; defaults are fine.
     }
   }, []);
+
+  useEffect(() => {
+    const nav = navigator as Navigator & {
+      deviceMemory?: number;
+      connection?: { saveData?: boolean };
+    };
+    const reduced = window.matchMedia(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
+    const memory = nav.deviceMemory ?? 8;
+    const cores = navigator.hardwareConcurrency ?? 8;
+    const supports =
+      typeof CSS !== "undefined" &&
+      CSS.supports("backdrop-filter", "blur(2px)");
+    setCapable(
+      !reduced &&
+        memory >= 4 &&
+        cores >= 4 &&
+        nav.connection?.saveData !== true &&
+        supports,
+    );
+  }, []);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(
+        "inkfix-prefs",
+        JSON.stringify({ effects, motion, glassLevel }),
+      );
+    } catch {
+      // Ignore storage failures.
+    }
+  }, [effects, motion, glassLevel]);
 
   useEffect(() => {
     document.documentElement.lang = lang;
     document.title = t.documentTitle;
   }, [lang, t.documentTitle]);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key === ",") {
+        event.preventDefault();
+        setSettingsOpen(true);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   const clearResultUrls = useCallback(() => {
     if (resultUrl.current) URL.revokeObjectURL(resultUrl.current);
@@ -222,18 +249,6 @@ export default function Converter() {
   }, []);
 
   useEffect(() => clearResultUrls, [clearResultUrls]);
-
-  useEffect(() => {
-    if (result) downloadRef.current?.focus({ preventScroll: true });
-  }, [result]);
-
-  useEffect(() => {
-    if (tutorialOpen) tutorialPrimaryRef.current?.focus();
-  }, [tutorialOpen, tutorialStep]);
-
-  useEffect(() => {
-    if (previewOpen) previewCloseRef.current?.focus();
-  }, [previewOpen]);
 
   useEffect(() => {
     if (!previewSource) {
@@ -305,11 +320,8 @@ export default function Converter() {
         onProgress: (done, total) => setProgress({ done, total }),
       });
 
-      const url = URL.createObjectURL(output.blob);
-      resultUrl.current = url;
       pageUrls.current = output.pageImages;
       setResult({
-        url,
         blob: output.blob,
         name: file.name.replace(/\.pdf$/i, "") + t.fileSuffix,
         size: output.blob.size,
@@ -341,11 +353,12 @@ export default function Converter() {
   const saveFile = useCallback(() => {
     if (!result) return;
     const anchor = document.createElement("a");
-    anchor.href = result.url;
+    anchor.href = URL.createObjectURL(result.blob);
     anchor.download = result.name;
     document.body.appendChild(anchor);
     anchor.click();
     anchor.remove();
+    window.setTimeout(() => URL.revokeObjectURL(anchor.href), 30000);
   }, [result]);
 
   const share = useCallback(async () => {
@@ -410,46 +423,7 @@ export default function Converter() {
     } catch {
       // Ignore storage failures.
     }
-    helpRef.current?.focus();
   }, []);
-
-  const closePreview = useCallback(() => {
-    setPreviewOpen(false);
-    previewActionRef.current?.focus();
-  }, []);
-
-  useEffect(() => {
-    if (!tutorialOpen && !previewOpen) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        if (tutorialOpen) closeTutorial();
-        if (previewOpen) closePreview();
-        return;
-      }
-      if (event.key !== "Tab") return;
-      const dialog = document.querySelector<HTMLElement>(
-        ".tutorial-sheet, .lightbox",
-      );
-      if (!dialog) return;
-      const items = Array.from(
-        dialog.querySelectorAll<HTMLElement>(
-          "button:not([disabled]), [href], [tabindex]:not([tabindex='-1'])",
-        ),
-      );
-      if (items.length === 0) return;
-      const first = items[0];
-      const last = items[items.length - 1];
-      if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
-      } else if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last.focus();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [closePreview, closeTutorial, tutorialOpen, previewOpen]);
 
   const openTutorial = useCallback(() => {
     setTutorialStep(0);
@@ -462,6 +436,18 @@ export default function Converter() {
       window.localStorage.setItem("inkfix-lang", next);
     } catch {
       // Ignore storage failures.
+    }
+  }, []);
+
+  const startHold = useCallback(() => {
+    if (holdTimer.current !== null) window.clearTimeout(holdTimer.current);
+    holdTimer.current = window.setTimeout(() => setSettingsOpen(true), 700);
+  }, []);
+
+  const cancelHold = useCallback(() => {
+    if (holdTimer.current !== null) {
+      window.clearTimeout(holdTimer.current);
+      holdTimer.current = null;
     }
   }, []);
 
@@ -480,52 +466,63 @@ export default function Converter() {
 
   return (
     <>
+      <Backdrop active={glassOn && motionOn} />
       <div
         className="app"
-        style={{ "--chosen-ink": ink } as React.CSSProperties}
-        onDragOver={(event) => event.preventDefault()}
-        onDrop={(event) => event.preventDefault()}
+        data-effects={glassOn ? "glass" : "light"}
+        data-motion={motionOn ? "on" : "off"}
+        data-glisse-refraction={glassOn ? "on" : "off"}
+        style={
+          {
+            "--chosen-ink": ink,
+            "--lg-press-stretch": motionOn ? "normal" : "none",
+            "--lg-blur": glassOn ? glassLevel * 0.4 + "px" : "0px",
+          } as React.CSSProperties
+        }
       >
-        <header className="nav">
-          <h1 className="nav-title">
+        <Glass role="banner" className="nav">
+          <h1
+            className="nav-title"
+            onPointerDown={startHold}
+            onPointerUp={cancelHold}
+            onPointerLeave={cancelHold}
+            onPointerCancel={cancelHold}
+            onContextMenu={(event) => event.preventDefault()}
+          >
             InkFix
             <span className="nav-dot" aria-hidden="true" />
           </h1>
           <div className="nav-tools">
-            <button
-              ref={helpRef}
-              type="button"
-              className="icon-btn"
-              onClick={openTutorial}
+            <Button
+              size="sm"
               aria-label={t.tutorialButton}
               title={t.tutorialButton}
+              onClick={openTutorial}
             >
               ?
-            </button>
-
-            <LangSwitch value={lang} onChange={changeLang} label={t.language} />
-
+            </Button>
+            <SegmentedControl
+              aria-label={t.language}
+              size="sm"
+              style={{ "--lg-tab-width": "34px" } as React.CSSProperties}
+              items={[
+                { value: "it", label: "IT" },
+                { value: "en", label: "EN" },
+              ]}
+              value={lang}
+              onValueChange={(value) => changeLang(value as Lang)}
+            />
             {result ? (
-              <button
-                type="button"
-                className="nav-action"
-                onClick={reset}
-                disabled={busy}
-              >
+              <Button size="sm" onClick={reset} disabled={busy}>
                 {t.redo}
-              </button>
+              </Button>
             ) : file ? (
-              <button
-                type="button"
-                className="nav-action"
-                onClick={reset}
-                disabled={busy}
-              >
+              <Button size="sm" onClick={reset} disabled={busy}>
                 {t.change}
-              </button>
+              </Button>
             ) : null}
           </div>
-        </header>
+        </Glass>
 
         <main className="main">
           <div className="stage">
@@ -583,7 +580,7 @@ export default function Converter() {
                     {previewUrl ? (
                       <img src={previewUrl} alt={t.previewAlt} />
                     ) : (
-                      <span className="spinner" aria-hidden="true" />
+                      <Spinner aria-label={t.preview} />
                     )}
                   </div>
                 ) : null}
@@ -591,15 +588,12 @@ export default function Converter() {
                 {result ? (
                   <div
                     className="sheet sheet-page"
-                    style={
-                      previewSource
-                        ? {
-                            aspectRatio:
-                              previewSource.width / previewSource.height,
-                            width: "auto",
-                          }
-                        : undefined
-                    }
+                    style={{
+                      aspectRatio: previewSource
+                        ? previewSource.width / previewSource.height
+                        : 210 / 297,
+                      width: "auto",
+                    }}
                   >
                     <img src={result.pageImages[0]} alt={t.previewAlt} />
                   </div>
@@ -640,52 +634,56 @@ export default function Converter() {
                     role="group"
                     aria-label={t.actionsLabel}
                   >
-                    <button
-                      type="button"
-                      className="action"
-                      onClick={startPrint}
-                    >
-                      <PrinterIcon />
-                      <span>{t.print}</span>
-                    </button>
-                    <button
-                      ref={previewActionRef}
-                      type="button"
-                      className="action"
-                      onClick={() => setPreviewOpen(true)}
-                    >
-                      <EyeIcon />
-                      <span>{t.preview}</span>
-                    </button>
-                    <button
-                      type="button"
-                      className="action"
-                      onClick={() => void share()}
-                    >
-                      <ShareIcon />
-                      <span>{t.share}</span>
-                    </button>
+                    <div className="action">
+                      <Button
+                        size="lg"
+                        icon={<PrinterIcon />}
+                        aria-label={t.print}
+                        onClick={startPrint}
+                      />
+                      <span aria-hidden="true">{t.print}</span>
+                    </div>
+                    <div className="action">
+                      <Button
+                        size="lg"
+                        icon={<EyeIcon />}
+                        aria-label={t.preview}
+                        onClick={() => setPreviewOpen(true)}
+                      />
+                      <span aria-hidden="true">{t.preview}</span>
+                    </div>
+                    <div className="action">
+                      <Button
+                        size="lg"
+                        icon={<ShareIcon />}
+                        aria-label={t.share}
+                        onClick={() => void share()}
+                      />
+                      <span aria-hidden="true">{t.share}</span>
+                    </div>
                   </div>
                 ) : null}
               </div>
             </div>
           </div>
 
-          <div className="dock">
+          <Glass className="dock">
             {working ? (
-              <div className="dock-progress" aria-hidden="true">
-                <span style={{ width: percent + "%" }} />
-              </div>
+              <Progress aria-label={t.converting} value={percent} max={100} />
             ) : null}
 
             {!file && !result ? (
-              <button
-                type="button"
-                className="btn"
-                onClick={() => inputRef.current?.click()}
-              >
-                {t.choose}
-              </button>
+              <div className="dock-empty">
+                <p className="dock-hint">{t.sheetText}</p>
+                <Button
+                  variant="filled"
+                  size="lg"
+                  style={{ width: "100%" }}
+                  onClick={() => inputRef.current?.click()}
+                >
+                  {t.choose}
+                </Button>
+              </div>
             ) : null}
 
             {file && !result ? (
@@ -710,7 +708,6 @@ export default function Converter() {
                           onClick={() => setInk(option.hex)}
                           aria-label={option.name}
                           aria-pressed={active}
-                          disabled={busy}
                         >
                           {active ? (
                             <span style={{ color: readableOn(option.hex) }}>
@@ -736,7 +733,6 @@ export default function Converter() {
                         type="color"
                         value={ink}
                         onChange={(event) => setInk(event.target.value)}
-                        disabled={busy}
                         aria-label={t.chooseColor}
                       />
                       {isCustom ? (
@@ -754,58 +750,47 @@ export default function Converter() {
                   <span className="dock-label" id="mode-label">
                     {t.recolor}
                   </span>
-                  <div
-                    className="segmented"
-                    role="group"
-                    aria-labelledby="mode-label"
-                  >
-                    <button
-                      type="button"
-                      className={mode === "ink" ? "is-active" : ""}
-                      onClick={() => setMode("ink")}
-                      aria-pressed={mode === "ink"}
-                      disabled={busy}
-                    >
-                      {t.keepBlack}
-                    </button>
-                    <button
-                      type="button"
-                      className={mode === "mono" ? "is-active" : ""}
-                      onClick={() => setMode("mono")}
-                      aria-pressed={mode === "mono"}
-                      disabled={busy}
-                    >
-                      {t.all}
-                    </button>
-                  </div>
+                  <SegmentedControl
+                    aria-label={t.recolor}
+                    items={[
+                      { value: "ink", label: t.keepBlack },
+                      { value: "mono", label: t.all },
+                    ]}
+                    value={mode}
+                    onValueChange={(value) => setMode(value as Mode)}
+                  />
                 </div>
 
-                <button
-                  type="button"
-                  className="btn"
+                <Button
+                  variant="filled"
+                  size="lg"
+                  style={{ width: "100%" }}
+                  loading={busy}
                   onClick={() => void run()}
-                  disabled={busy}
                 >
-                  {working
-                    ? progress.total > 0
+                  {t.convert}
+                </Button>
+                {working ? (
+                  <p className="dock-status">
+                    {progress.total > 0
                       ? t.convertingPage(progress.done, progress.total)
-                      : t.converting
-                    : t.convert}
-                </button>
+                      : t.converting}
+                  </p>
+                ) : null}
               </>
             ) : null}
 
             {result ? (
-              <a
-                ref={downloadRef}
-                className="btn"
-                href={result.url}
-                download={result.name}
+              <Button
+                variant="filled"
+                size="lg"
+                style={{ width: "100%" }}
+                onClick={saveFile}
               >
                 {t.download}
-              </a>
+              </Button>
             ) : null}
-          </div>
+          </Glass>
 
           <input
             ref={inputRef}
@@ -822,56 +807,38 @@ export default function Converter() {
         </main>
       </div>
 
-      {printing && result ? (
-        <div className="print-root" aria-hidden="true">
-          {result.pageImages.map((src, index) => (
-            <div className="print-page" key={index}>
-              <img src={src} alt="" />
-            </div>
-          ))}
-        </div>
-      ) : null}
-
-      {tutorialOpen ? (
-        <div className="tutorial" onClick={closeTutorial}>
-          <div
-            className="tutorial-sheet"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="tutorial-title"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <div className="tutorial-top">
-              <div className="dots" aria-hidden="true">
-                {t.tutorialSteps.map((_, index) => (
-                  <span
-                    key={index}
-                    className={index === tutorialStep ? "is-active" : ""}
-                  />
-                ))}
-              </div>
-              <div className="tutorial-tools">
-                <LangSwitch
-                  value={lang}
-                  onChange={changeLang}
-                  label={t.language}
-                />
-                <button
-                  type="button"
-                  className="tutorial-close"
-                  onClick={closeTutorial}
-                  aria-label={t.skip}
-                >
-                  <CloseIcon />
-                </button>
-              </div>
-            </div>
-            <h2 id="tutorial-title">{step.title}</h2>
-            <p>{step.body}</p>
-            <button
-              ref={tutorialPrimaryRef}
-              type="button"
-              className="btn"
+      <Sheet
+        open={tutorialOpen}
+        onOpenChange={(open) => {
+          if (!open) closeTutorial();
+        }}
+        title={t.tutorialTitle}
+        closeButton
+      >
+        <div className="tutorial-content">
+          <div className="dots" aria-hidden="true">
+            {t.tutorialSteps.map((_, index) => (
+              <span
+                key={index}
+                className={index === tutorialStep ? "is-active" : ""}
+              />
+            ))}
+          </div>
+          <p className="tutorial-title">{step.title}</p>
+          <p className="tutorial-text">{step.body}</p>
+          <div className="tutorial-actions">
+            <SegmentedControl
+              aria-label={t.language}
+              size="sm"
+              items={[
+                { value: "it", label: "IT" },
+                { value: "en", label: "EN" },
+              ]}
+              value={lang}
+              onValueChange={(value) => changeLang(value as Lang)}
+            />
+            <Button
+              variant="filled"
               onClick={() => {
                 if (tutorialStep < t.tutorialSteps.length - 1)
                   setTutorialStep(tutorialStep + 1);
@@ -879,34 +846,87 @@ export default function Converter() {
               }}
             >
               {tutorialStep < t.tutorialSteps.length - 1 ? t.next : t.start}
-            </button>
+            </Button>
           </div>
         </div>
-      ) : null}
+      </Sheet>
 
-      {previewOpen && result ? (
-        <div
-          className="lightbox"
-          role="dialog"
-          aria-modal="true"
-          aria-label={t.preview}
-          onClick={closePreview}
-        >
-          <button
-            ref={previewCloseRef}
-            type="button"
-            className="lightbox-close"
-            onClick={closePreview}
-            aria-label={t.close}
-          >
-            <CloseIcon />
-          </button>
-          <img
-            src={result.pageImages[0]}
-            alt={t.previewAlt}
-            onClick={(event) => event.stopPropagation()}
-          />
-          <p className="lightbox-caption">{t.pageOf(result.pages)}</p>
+      <Modal
+        open={previewOpen && !!result}
+        onOpenChange={setPreviewOpen}
+        title={result ? t.pageOf(result.pages) : t.preview}
+        size="md"
+        footer={
+          result ? (
+            <Button
+              variant="filled"
+              style={{ width: "100%" }}
+              onClick={saveFile}
+            >
+              {t.download}
+            </Button>
+          ) : null
+        }
+      >
+        <ModalBody className="preview-modal-body">
+          {result ? (
+            <img src={result.pageImages[0]} alt={t.previewAlt} />
+          ) : null}
+        </ModalBody>
+      </Modal>
+
+      <Modal
+        open={settingsOpen}
+        onOpenChange={setSettingsOpen}
+        title={t.settings}
+        size="sm"
+      >
+        <ModalBody>
+          <div className="settings">
+            <div className="setting">
+              <span className="setting-label">{t.effects}</span>
+              <SegmentedControl
+                aria-label={t.effects}
+                size="sm"
+                items={[
+                  { value: "auto", label: t.effectAuto },
+                  { value: "glass", label: t.effectGlass },
+                  { value: "light", label: t.effectLight },
+                ]}
+                value={effects}
+                onValueChange={(value) => setEffects(value as Effects)}
+              />
+            </div>
+            <div className="setting">
+              <span className="setting-label">{t.animations}</span>
+              <Switch
+                aria-label={t.animations}
+                checked={motion}
+                onCheckedChange={setMotion}
+              />
+            </div>
+            <div className="setting is-column">
+              <span className="setting-label">{t.glassLevel}</span>
+              <Slider
+                aria-label={t.glassLevel}
+                min={0}
+                max={100}
+                step={5}
+                value={glassLevel}
+                onValueChange={setGlassLevel}
+              />
+            </div>
+          </div>
+        </ModalBody>
+      </Modal>
+
+      {printing && result ? (
+        <div className="print-root" aria-hidden="true">
+          {result.pageImages.map((src, index) => (
+            <div className="print-page" key={index}>
+              <img src={src} alt="" />
+            </div>
+          ))}
         </div>
       ) : null}
     </>

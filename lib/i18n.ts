@@ -37,6 +37,13 @@ type Copy = {
   next: string;
   start: string;
   skip: string;
+  settings: string;
+  effects: string;
+  effectAuto: string;
+  effectGlass: string;
+  effectLight: string;
+  animations: string;
+  glassLevel: string;
   errors: {
     notPdf: string;
     tooBig: (size: string) => string;
@@ -100,6 +107,13 @@ const it: Copy = {
   next: "Avanti",
   start: "Inizia",
   skip: "Salta",
+  settings: "Impostazioni",
+  effects: "Effetti",
+  effectAuto: "Auto",
+  effectGlass: "Vetro",
+  effectLight: "Leggero",
+  animations: "Animazioni",
+  glassLevel: "Intensità vetro",
   errors: {
     notPdf: "Scegli un file PDF.",
     tooBig: (size) => `Il file pesa ${size}. Il limite è 50 MB.`,
@@ -170,6 +184,13 @@ const en: Copy = {
   next: "Next",
   start: "Start",
   skip: "Skip",
+  settings: "Settings",
+  effects: "Effects",
+  effectAuto: "Auto",
+  effectGlass: "Glass",
+  effectLight: "Light",
+  animations: "Animations",
+  glassLevel: "Glass intensity",
   errors: {
     notPdf: "Choose a PDF file.",
     tooBig: (size) => `The file is ${size}. The limit is 50 MB.`,
