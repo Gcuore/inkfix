@@ -132,6 +132,7 @@ export default function Converter() {
   const [capable, setCapable] = useState(true);
 
   const inputRef = useRef<HTMLInputElement>(null);
+  const colorInputRef = useRef<HTMLInputElement>(null);
   const resultUrl = useRef<string | null>(null);
   const pageUrls = useRef<string[]>([]);
   const previewRequest = useRef(0);
@@ -474,18 +475,9 @@ export default function Converter() {
             <span className="nav-dot" aria-hidden="true" />
           </h1>
           <div className="nav-tools">
-            <Button
-              size="sm"
-              aria-label={t.tutorialButton}
-              title={t.tutorialButton}
-              onClick={openTutorial}
-            >
-              ?
-            </Button>
             <SegmentedControl
               aria-label={t.language}
               size="sm"
-              style={{ "--lg-tab-width": "34px" } as React.CSSProperties}
               items={[
                 { value: "it", label: "IT" },
                 { value: "en", label: "EN" },
@@ -678,83 +670,72 @@ export default function Converter() {
                     {t.ink}
                   </span>
                   <div
-                    className="inks"
+                    className="ink-buttons"
                     role="group"
                     aria-labelledby="ink-label"
                   >
                     {inks.map((option) => {
                       const active = ink === option.hex;
                       return (
-                        <button
+                        <Button
                           key={option.hex}
-                          type="button"
-                          className={"ink" + (active ? " is-selected" : "")}
+                          size="md"
+                          variant={active ? "filled" : "glass"}
+                          tint={option.hex}
                           onClick={() => setInk(option.hex)}
                           aria-pressed={active}
+                          icon={
+                            <svg viewBox="0 0 16 16" aria-hidden="true">
+                              <circle cx="8" cy="8" r="6" fill={option.hex} />
+                            </svg>
+                          }
                         >
-                          <span
-                            className="ink-dot"
-                            style={{ background: option.hex }}
-                            aria-hidden="true"
-                          />
-                          <span>{option.name}</span>
-                        </button>
+                          {option.name}
+                        </Button>
                       );
                     })}
-                    <label
-                      className={
-                        "ink ink-custom" + (isCustom ? " is-selected" : "")
+                    <Button
+                      size="md"
+                      variant={isCustom ? "filled" : "glass"}
+                      tint={isCustom ? ink : undefined}
+                      onClick={() => colorInputRef.current?.click()}
+                      icon={
+                        <svg viewBox="0 0 16 16" aria-hidden="true">
+                          <circle
+                            cx="8"
+                            cy="8"
+                            r="6"
+                            fill={isCustom ? ink : "#9ca3af"}
+                          />
+                        </svg>
                       }
-                      title={t.otherColor}
                     >
-                      <input
-                        type="color"
-                        value={ink}
-                        onChange={(event) => setInk(event.target.value)}
-                        aria-label={t.chooseColor}
-                      />
-                      <span
-                        className="ink-dot"
-                        style={{
-                          background: isCustom
-                            ? ink
-                            : "conic-gradient(#1d4ed8, #0f766e, #6d28d9, #7c4a21, #1d4ed8)",
-                        }}
-                        aria-hidden="true"
-                      />
-                      <span>{t.otherColor}</span>
-                    </label>
+                      {t.otherColor}
+                    </Button>
                   </div>
+                  <input
+                    ref={colorInputRef}
+                    type="color"
+                    className="file-input"
+                    value={ink}
+                    onChange={(event) => setInk(event.target.value)}
+                    aria-label={t.chooseColor}
+                  />
                 </div>
 
                 <div className="mode-picker">
                   <span className="dock-label" id="mode-label">
                     {t.recolor}
                   </span>
-                  <div className="toggle" role="group" aria-label={t.recolor}>
-                    <span
-                      className={
-                        "toggle-thumb" + (mode === "mono" ? " is-mono" : "")
-                      }
-                      aria-hidden="true"
-                    />
-                    <button
-                      type="button"
-                      className={mode === "ink" ? "is-active" : ""}
-                      aria-pressed={mode === "ink"}
-                      onClick={() => setMode("ink")}
-                    >
-                      {t.keepBlack}
-                    </button>
-                    <button
-                      type="button"
-                      className={mode === "mono" ? "is-active" : ""}
-                      aria-pressed={mode === "mono"}
-                      onClick={() => setMode("mono")}
-                    >
-                      {t.all}
-                    </button>
-                  </div>
+                  <SegmentedControl
+                    aria-label={t.recolor}
+                    items={[
+                      { value: "ink", label: t.keepBlack },
+                      { value: "mono", label: t.all },
+                    ]}
+                    value={mode}
+                    onValueChange={(value) => setMode(value as Mode)}
+                  />
                 </div>
 
                 <Button
@@ -891,6 +872,16 @@ export default function Converter() {
                 onCheckedChange={setMotion}
               />
             </div>
+            <Button
+              variant="glass"
+              style={{ width: "100%" }}
+              onClick={() => {
+                setSettingsOpen(false);
+                openTutorial();
+              }}
+            >
+              {t.tutorialButton}
+            </Button>
             <div className="setting is-column">
               <span className="setting-label">{t.glassLevel}</span>
               <Slider
