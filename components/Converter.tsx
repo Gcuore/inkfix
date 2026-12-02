@@ -13,7 +13,6 @@ import {
   Spinner,
   Switch,
 } from "glisse";
-import Backdrop from "@/components/Backdrop";
 import { convertPdf, formatBytes, friendlyError } from "@/lib/convert";
 import { copy, type Lang } from "@/lib/i18n";
 import {
@@ -21,7 +20,6 @@ import {
   renderFirstPage,
   type PagePreview,
 } from "@/lib/preview";
-import { hexToRgb } from "@/lib/recolor";
 
 type Mode = "ink" | "mono";
 type Effects = "auto" | "glass" | "light";
@@ -37,26 +35,6 @@ type Result = {
 
 const MAX_BYTES = 50 * 1024 * 1024;
 const DPI = 300;
-
-function readableOn(hex: string): string {
-  const [r, g, b] = hexToRgb(hex);
-  return 0.299 * r + 0.587 * g + 0.114 * b > 150 ? "#17181a" : "#ffffff";
-}
-
-function TickIcon() {
-  return (
-    <svg viewBox="0 0 16 16" aria-hidden="true">
-      <path
-        d="M3.5 8.5l3 3 6-7"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
 
 function PdfIcon() {
   return (
@@ -150,7 +128,7 @@ export default function Converter() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [effects, setEffects] = useState<Effects>("auto");
   const [motion, setMotion] = useState(true);
-  const [glassLevel, setGlassLevel] = useState(70);
+  const [glassLevel, setGlassLevel] = useState(40);
   const [capable, setCapable] = useState(true);
 
   const inputRef = useRef<HTMLInputElement>(null);
@@ -161,7 +139,8 @@ export default function Converter() {
 
   const inks = t.inks;
   const isCustom = !inks.some((option) => option.hex === ink);
-  const glassOn = effects === "glass" || (effects === "auto" && capable);
+  const lightUI = effects === "light" || (effects === "auto" && !capable);
+  const refractionOn = effects === "glass" && capable;
   const motionOn = motion;
 
   useEffect(() => {
@@ -466,17 +445,19 @@ export default function Converter() {
 
   return (
     <>
-      <Backdrop active={glassOn && motionOn} />
+      <div className="wallpaper" aria-hidden="true">
+        <img data-glisse-backdrop="" src="/wallpaper.jpg" alt="" />
+      </div>
       <div
         className="app"
-        data-effects={glassOn ? "glass" : "light"}
+        data-effects={lightUI ? "light" : "glass"}
         data-motion={motionOn ? "on" : "off"}
-        data-glisse-refraction={glassOn ? "on" : "off"}
+        data-glisse-refraction={refractionOn ? "on" : "off"}
         style={
           {
             "--chosen-ink": ink,
             "--lg-press-stretch": motionOn ? "normal" : "none",
-            "--lg-blur": glassOn ? glassLevel * 0.4 + "px" : "0px",
+            "--lg-blur": lightUI ? "0px" : glassLevel * 0.3 + "px",
           } as React.CSSProperties
         }
       >
@@ -526,7 +507,11 @@ export default function Converter() {
 
         <main className="main">
           <div className="stage">
-            <div className="stage-inner" key={stageKey}>
+            <div className="stage-inner" key={stageKey} data-state={stageKey}>
+              <div className="desktop-hero">
+                <h2>{t.sheetTitle}</h2>
+                <p>{t.sheetText}</p>
+              </div>
               <div className="preview-wrap">
                 {!file && !result ? (
                   <label
@@ -693,7 +678,7 @@ export default function Converter() {
                     {t.ink}
                   </span>
                   <div
-                    className="swatches"
+                    className="inks"
                     role="group"
                     aria-labelledby="ink-label"
                   >
@@ -703,29 +688,22 @@ export default function Converter() {
                         <button
                           key={option.hex}
                           type="button"
-                          className={"swatch" + (active ? " is-selected" : "")}
-                          style={{ background: option.hex }}
+                          className={"ink" + (active ? " is-selected" : "")}
                           onClick={() => setInk(option.hex)}
-                          aria-label={option.name}
                           aria-pressed={active}
                         >
-                          {active ? (
-                            <span style={{ color: readableOn(option.hex) }}>
-                              <TickIcon />
-                            </span>
-                          ) : null}
+                          <span
+                            className="ink-dot"
+                            style={{ background: option.hex }}
+                            aria-hidden="true"
+                          />
+                          <span>{option.name}</span>
                         </button>
                       );
                     })}
                     <label
                       className={
-                        "swatch swatch-custom" +
-                        (isCustom ? " is-selected" : "")
-                      }
-                      style={
-                        isCustom
-                          ? { background: ink, borderColor: "transparent" }
-                          : undefined
+                        "ink ink-custom" + (isCustom ? " is-selected" : "")
                       }
                       title={t.otherColor}
                     >
@@ -735,13 +713,16 @@ export default function Converter() {
                         onChange={(event) => setInk(event.target.value)}
                         aria-label={t.chooseColor}
                       />
-                      {isCustom ? (
-                        <span style={{ color: readableOn(ink) }}>
-                          <TickIcon />
-                        </span>
-                      ) : (
-                        <span aria-hidden="true">+</span>
-                      )}
+                      <span
+                        className="ink-dot"
+                        style={{
+                          background: isCustom
+                            ? ink
+                            : "conic-gradient(#1d4ed8, #0f766e, #6d28d9, #7c4a21, #1d4ed8)",
+                        }}
+                        aria-hidden="true"
+                      />
+                      <span>{t.otherColor}</span>
                     </label>
                   </div>
                 </div>
@@ -750,15 +731,30 @@ export default function Converter() {
                   <span className="dock-label" id="mode-label">
                     {t.recolor}
                   </span>
-                  <SegmentedControl
-                    aria-label={t.recolor}
-                    items={[
-                      { value: "ink", label: t.keepBlack },
-                      { value: "mono", label: t.all },
-                    ]}
-                    value={mode}
-                    onValueChange={(value) => setMode(value as Mode)}
-                  />
+                  <div className="toggle" role="group" aria-label={t.recolor}>
+                    <span
+                      className={
+                        "toggle-thumb" + (mode === "mono" ? " is-mono" : "")
+                      }
+                      aria-hidden="true"
+                    />
+                    <button
+                      type="button"
+                      className={mode === "ink" ? "is-active" : ""}
+                      aria-pressed={mode === "ink"}
+                      onClick={() => setMode("ink")}
+                    >
+                      {t.keepBlack}
+                    </button>
+                    <button
+                      type="button"
+                      className={mode === "mono" ? "is-active" : ""}
+                      aria-pressed={mode === "mono"}
+                      onClick={() => setMode("mono")}
+                    >
+                      {t.all}
+                    </button>
+                  </div>
                 </div>
 
                 <Button
@@ -827,16 +823,6 @@ export default function Converter() {
           <p className="tutorial-title">{step.title}</p>
           <p className="tutorial-text">{step.body}</p>
           <div className="tutorial-actions">
-            <SegmentedControl
-              aria-label={t.language}
-              size="sm"
-              items={[
-                { value: "it", label: "IT" },
-                { value: "en", label: "EN" },
-              ]}
-              value={lang}
-              onValueChange={(value) => changeLang(value as Lang)}
-            />
             <Button
               variant="filled"
               onClick={() => {
