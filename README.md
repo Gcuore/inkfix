@@ -4,7 +4,8 @@
 
 Print PDFs when the black ink cartridge is empty. InkFix rewrites black text and
 lines in blue, brown, teal, violet or any color you pick, then hands you back a
-PDF that is ready for the printer. The interface is in Italian.
+PDF that is ready for the printer. The interface is in Italian and English, with
+a first-run tutorial.
 
 Everything happens in the browser. The PDF is never uploaded anywhere, there is
 no account and no server work.
@@ -17,13 +18,16 @@ readable again.
 
 ## How it works
 
-1. **pdf.js** renders every page to a canvas at 300 DPI.
-2. Each pixel is remapped in place: photos and colored elements stay as they
-   are, neutral dark pixels (text, lines, scans) take the chosen ink. Paper tones
-   lighter than the white point are left alone, so scanned grey backgrounds do
-   not soak up ink.
-3. **pdf-lib** packs the recolored pages back into a PDF at the original page
-   size and orientation.
+1. **pdf.js** renders the first page as soon as you pick a file, so the sheet on
+   screen is the real page in the ink you selected, not a placeholder.
+2. Pick an ink and a mode: *Black only* keeps photos and colors and swaps neutral
+   dark pixels (text, lines, scans) for the ink; *Everything* maps the whole page
+   onto one ink ramp. Paper tones lighter than the white point are left alone, so
+   scanned grey backgrounds do not soak up ink.
+3. **pdf-lib** renders every page at 300 DPI and packs the recolored pages back
+   into a PDF at the original page size and orientation.
+4. The result offers print, first-page preview, share (the iOS share sheet, or a
+   download where file sharing is not supported) and download.
 
 Because pages are rasterized, the output PDF is a scan-like copy: it prints the
 same, but text is no longer selectable or searchable, and file size grows with
@@ -64,6 +68,8 @@ Vercel, or run `vercel` in a checkout.
   PDF to Files or sends it straight to a printer.
 - Very large sheets render at a slightly lower resolution to stay inside the
   browser canvas limit (4096 x 4096 on iOS).
+- Printing uses the generated page images, so very long documents hold those
+  images in memory while the result is open.
 
 ## Stack
 
