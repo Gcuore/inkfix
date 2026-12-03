@@ -369,40 +369,69 @@ export default function Converter() {
     saveFile();
   }, [result, saveFile]);
 
-  const startPrint = useCallback(() => {
+  const startPrint = useCallback(async () => {
     if (!result || printing) return;
     setPrinting(true);
-  }, [printing, result]);
 
-  useEffect(() => {
-    if (!printing || !result) return;
-    let cancelled = false;
-    const finish = () => setPrinting(false);
-    const timer = window.setTimeout(finish, 60000);
-
-    window.addEventListener("afterprint", finish);
-    Promise.all(
-      result.pageImages.map((src) => {
-        const image = new Image();
-        image.src = src;
-        return image.decode
-          ? image.decode().catch(() => undefined)
-          : Promise.resolve();
-      }),
-    ).then(() => {
-      if (cancelled) return;
+    const toDataUrl = async (url: string) => {
       try {
-        window.print();
+        const blob = await fetch(url).then((response) => response.blob());
+        return await new Promise<string>((resolve) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result));
+          reader.onerror = () => resolve(url);
+          reader.readAsDataURL(blob);
+        });
       } catch {
-        finish();
+        return url;
       }
-    });
-
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-      window.removeEventListener("afterprint", finish);
     };
+
+    const container = document.createElement("div");
+    container.className = "print-root";
+    container.setAttribute("aria-hidden", "true");
+
+    try {
+      const sources = await Promise.all(result.pageImages.map(toDataUrl));
+      const loaded: Promise<void>[] = [];
+
+      for (const source of sources) {
+        const page = document.createElement("div");
+        page.className = "print-page";
+        const image = document.createElement("img");
+        image.alt = "";
+        loaded.push(
+          new Promise<void>((resolve) => {
+            image.onload = () => resolve();
+            image.onerror = () => resolve();
+          }),
+        );
+        image.src = source;
+        page.appendChild(image);
+        container.appendChild(page);
+      }
+
+      await Promise.all(loaded);
+      document.body.appendChild(container);
+      await new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      );
+
+      let cleared = false;
+      const cleanup = () => {
+        if (cleared) return;
+        cleared = true;
+        container.remove();
+        setPrinting(false);
+        window.removeEventListener("afterprint", cleanup);
+      };
+      window.addEventListener("afterprint", cleanup);
+      window.print();
+      window.setTimeout(cleanup, 60000);
+    } catch {
+      container.remove();
+      setPrinting(false);
+    }
   }, [printing, result]);
 
   const closeTutorial = useCallback(() => {
@@ -929,16 +958,6 @@ export default function Converter() {
           </div>
         </ModalBody>
       </Modal>
-
-      {printing && result ? (
-        <div className="print-root" aria-hidden="true">
-          {result.pageImages.map((src, index) => (
-            <div className="print-page" key={index}>
-              <img src={src} alt="" />
-            </div>
-          ))}
-        </div>
-      ) : null}
     </>
   );
 }
